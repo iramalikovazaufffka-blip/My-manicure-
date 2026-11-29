@@ -199,3 +199,36 @@ input[type="time"] {
 document.head.appendChild(mobileStyle);
 render();
 </script>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const cloud = window.supabase.createClient(
+  'https://lpqjpdnnauoyqxbwnael.supabase.co',
+  'sb_publishable_SVljku-CONJScaX5GwWMuw_t2pgK4Ny'
+);
+</script>
+<script>
+async function cloudLogin() {
+  const email = prompt('Введите электронную почту');
+  if (!email) return;
+  const password = prompt('Введите пароль');
+  if (!password) return;
+
+  const { error } = await cloud.auth.signInWithPassword({
+    email: email.trim(),
+    password: password
+  });
+
+  if (error) {
+    alert('Ошибка входа: ' + error.message);
+    return;
+  }
+
+  alert('Вход выполнен успешно!');
+}
+
+const loginButton = document.createElement('button');
+loginButton.textContent = 'Войти в облако';
+loginButton.onclick = cloudLogin;
+document.querySelector('main').prepend(loginButton);
+</script>
