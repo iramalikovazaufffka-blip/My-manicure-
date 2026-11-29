@@ -279,3 +279,63 @@ cloudSaveButton.textContent = '☁ Сохранить в облако';
 cloudSaveButton.onclick = saveToCloud;
 loginButton.after(cloudSaveButton);
 </script>
+ 
+<script>
+async function loadFromCloud() {
+  const { data: { user }, error: authError } =
+    await cloud.auth.getUser();
+
+  if (authError || !user) {
+    alert('Сначала войдите в облако!');
+    return;
+  }
+
+  const { data: result, error } = await cloud
+    .from('manicure_data')
+    .select('data')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (error) {
+    alert('Ошибка загрузки: ' + error.message);
+    return;
+  }
+
+  if (!result || !result.data) {
+    alert('В облаке пока нет данных!');
+    return;
+  }
+
+  if (!Array.isArray(result.data.records) ||
+      !Array.isArray(result.data.expenses)) {
+    alert('Неверный формат данных!');
+    return;
+  }
+
+  if (!confirm('Заменить текущие записи и финансы данными из облака?')) {
+    return;
+  }
+
+  try {
+    localStorage.setItem(
+      'manicure_backup',
+      JSON.stringify(db)
+    );
+    localStorage.setItem(
+      'manicure',
+      JSON.stringify(result.data)
+    );
+    db = result.data;
+    edit = null;
+    render();
+    alert('Данные успешно загружены из облака!');
+  } catch (e) {
+    alert('Ошибка восстановления: ' + e.message);
+  }
+}
+
+const cloudLoadButton = document.createElement('button');
+cloudLoadButton.textContent = '⬇ Загрузить из облака';
+cloudLoadButton.onclick = loadFromCloud;
+cloudSaveButton.after(cloudLoadButton);
+</script>
