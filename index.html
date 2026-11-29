@@ -339,3 +339,134 @@ cloudLoadButton.textContent = '⬇ Загрузить из облака';
 cloudLoadButton.onclick = loadFromCloud;
 cloudSaveButton.after(cloudLoadButton);
 </script>
+
+<script>
+let autoTimer;
+let autoReady = false;
+let autoVersion;
+let autoUser;
+let autoBusy = false;
+let autoPending = false;
+
+const autoInfo = document.createElement('small');
+autoInfo.style.display = 'block';
+autoInfo.style.margin = '12px 0';
+autoInfo.textContent = '☁ Автосохранение выключено';
+
+const autoButton = document.createElement('button');
+autoButton.textContent = 'Включить автосохранение';
+
+cloudLoadButton.after(autoButton, autoInfo);
+
+function canonical(x) {
+  if (Array.isArray(x))
+    return '[' + x.map(canonical).join(',') + ']';
+  if (x && typeof x === 'object')
+    return '{' + Object.keys(x).sort().map(k =>
+      JSON.stringify(k) + ':' + canonical(x[k])
+    ).join(',') + '}';
+  return JSON.stringify(x);
+}
+
+autoButton.onclick = async function() {
+  try {
+    const { data: { user }, error } =
+      await cloud.auth.getUser();
+
+    if (error || !user)
+      throw Error('Сначала войдите в облако');
+
+    const { data: row, error: err } =
+      await cloud.from('manicure_data')
+        .select('data,updated_at')
+        .eq('user_id', user.id)
+        .single();
+
+    if (err || !row)
+      throw Error('Не удалось проверить облако');
+
+    if (canonical(row.data) !== canonical(db))
+      throw Error('Данные отличаются. Проверьте записи и резервные копии');
+
+    autoVersion = row.updated_at;
+    autoUser = user.id;
+    autoReady = true;
+    autoInfo.textContent = '☁ Автосохранение включено';
+  } catch (e) {
+    autoReady = false;
+    autoInfo.textContent = e.message;
+  }
+};
+
+async function autoCloudSave() {
+  if (!autoReady || autoBusy || !autoPending) return;
+
+  autoBusy = true;
+  autoPending = false;
+
+  try {
+    const snapshot = JSON.parse(JSON.stringify(db));
+    const { data: { user }, error: authError } =
+      await cloud.auth.getUser();
+
+    if (authError || !user || user.id !== autoUser)
+      throw Error('Проверьте вход в облако');
+
+    const { data: row, error } =
+      await cloud.from('manicure_data')
+        .update({
+          data: snapshot,
+          updated_at: new Date().toISOString()
+        })
+        .eq('user_id', user.id)
+        .eq('updated_at', autoVersion)
+        .select('updated_at')
+        .maybeSingle();
+
+    if (error || !row)
+      throw Error('Облако изменилось или недоступно');
+
+    autoVersion = row.updated_at;
+    autoInfo.textContent =
+      '✓ Сохранено в облаке ' +
+      new Date().toLocaleTimeString('ru-RU');
+
+  } catch (e) {
+    autoReady = false;
+    autoPending = true;
+    autoInfo.textContent =
+      '⚠ ' + e.message + '. Данные остались на устройстве.';
+  } finally {
+    autoBusy = false;
+    if (autoReady && autoPending)
+      autoCloudSave();
+  }
+}
+
+const localSaveOriginal = save;
+
+save = function() {
+  localSaveOriginal();
+
+  if (!autoReady) return;
+
+  autoPending = true;
+  clearTimeout(autoTimer);
+  autoInfo.textContent = '☁ Ожидание сохранения...';
+  autoTimer = setTimeout(autoCloudSave, 700);
+};
+
+for (const btn of [loginButton, cloudSaveButton, cloudLoadButton]) {
+  const oldAction = btn.onclick;
+  btn.onclick = async function() {
+    if (autoBusy || (autoReady && autoPending)) {
+      alert('Дождитесь завершения автосохранения');
+      return;
+    }
+    autoReady = false;
+    clearTimeout(autoTimer);
+    autoInfo.textContent = '☁ Автосохранение выключено';
+    await oldAction();
+  };
+}
+</script>
