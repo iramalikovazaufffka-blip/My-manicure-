@@ -232,3 +232,50 @@ loginButton.textContent = 'Войти в облако';
 loginButton.onclick = cloudLogin;
 document.querySelector('main').prepend(loginButton);
 </script>
+
+<script>
+async function saveToCloud() {
+  const { data: { user }, error: authError } =
+    await cloud.auth.getUser();
+
+  if (authError || !user) {
+    alert('Сначала войдите в облако');
+    return;
+  }
+
+  const { data: existing, error: readError } =
+    await cloud.from('manicure_data')
+      .select('data')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+  if (readError) {
+    alert('Ошибка: ' + readError.message);
+    return;
+  }
+
+  if (existing && !confirm(
+    'Заменить облачные данные текущими данными устройства?'
+  )) return;
+
+  const { error } = await cloud
+    .from('manicure_data')
+    .upsert({
+      user_id: user.id,
+      data: db,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+
+  if (error) {
+    alert('Ошибка сохранения: ' + error.message);
+    return;
+  }
+
+  alert('Данные сохранены в облаке!');
+}
+
+const cloudSaveButton = document.createElement('button');
+cloudSaveButton.textContent = '☁ Сохранить в облако';
+cloudSaveButton.onclick = saveToCloud;
+loginButton.after(cloudSaveButton);
+</script>
