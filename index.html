@@ -1,0 +1,149 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f8e9ef">
+<title>Мой маникюр</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fcf5f8;color:#654957;font-family:Arial,sans-serif}
+main{max-width:600px;margin:auto;padding:18px}
+h1{font-family:Georgia;font-weight:normal;font-size:32px}
+h2{font-size:19px}
+small{color:#947786}
+.card{background:white;border:1px solid #efdee5;border-radius:18px;padding:16px;margin:12px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button,input,select,textarea{font:inherit;border-radius:10px;padding:12px}
+button{border:0;background:#eddce5;color:#654957;cursor:pointer}
+.primary{background:#ad708b;color:white;width:100%}
+input,select,textarea{width:100%;border:1px solid #e5cdd9;background:white;margin:6px 0 12px}
+nav{display:flex;gap:5px;flex-wrap:wrap}
+nav button{flex:1;font-size:12px}
+label{font-size:13px}
+.salon{background:#f5dce7}
+.home{background:#eae4f5}
+.amount{font-size:26px;font-weight:bold}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+</style>
+</head>
+<body>
+<main>
+<small>ЛИЧНЫЙ КАБИНЕТ МАСТЕРА</small>
+<h1>Мой маникюр ♡</h1>
+<div class="grid">
+<div class="card salon"><b>Салон</b><p>Лермонтова, 25</p><small>Ср, чт, пт<br>09:00–17:00</small></div>
+<div class="card home"><b>Дом</b><p>Полярка</p><small>Пн, вт, сб, вс<br>10:00–18:00<br>Ср–пт после 17:00</small></div>
+</div>
+<nav>
+<button onclick="show('records')">Записи</button>
+<button onclick="show('finance')">Финансы</button>
+<button onclick="show('slots')">Окошки</button>
+<button onclick="show('alerts')">Напоминания</button>
+</nav>
+<div id="screen"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const date=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today=date(new Date());
+const rub=n=>n.toLocaleString('ru-RU')+' ₽';
+let db=JSON.parse(localStorage.getItem('manicure')||'{"records":[],"expenses":[]}');
+let day=today,filter='all',tab='records',edit=null;
+function save(){
+try{localStorage.setItem('manicure',JSON.stringify(db))}
+catch(e){alert('Не удалось сохранить данные!')}
+}
+function salonDay(d){return [3,4,5].includes(new Date(d+'T12:00:00').getDay())}
+function hours(d,p){
+return salonDay(d)?p==='salon'?[540,1020]:[1020,1320]:p==='home'?[600,1080]:null
+}
+function min(t){let a=t.split(':').map(Number);return a[0]*60+a[1]}
+function clock(t){return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')}
+function place(p){return p==='salon'?'Салон':'Дом'}
+function free(d,p,t,len,id){
+let h=hours(d,p);
+if(!h||t<h[0]||t+len>h[1])return false;
+let r=db.records.filter(a=>a.day===d&&a.id!==id&&a.status!=='cancel');
+if(p==='home'&&salonDay(d)&&r.some(a=>a.place==='home'))return false;
+return !r.some(a=>t<min(a.time)+a.duration&&t+len>min(a.time))
+}
+function show(t){tab=t;render()}
+function render(){
+if(tab==='records'){
+let rows=db.records.filter(a=>a.day===day&&(filter==='all'||a.place===filter)).sort((a,b)=>a.time.localeCompare(b.time));
+$('screen').innerHTML=`<div class="card"><label>Дата записи</label><input type="date" value="${day}" onchange="day=this.value;render()"><div class="grid"><button onclick="filter='salon';render()">Салон</button><button onclick="filter='home';render()">Дом</button></div><p><button onclick="filter='all';render()">Все записи</button></p><button class="primary" onclick="form()">＋ Записать клиентку</button></div><div id="form"></div>`+rows.map(a=>`<div class="card ${a.place}"><div class="row"><b>${a.time}–${clock(min(a.time)+a.duration)}</b><small>${place(a.place)}</small></div><h2>${esc(a.name)}</h2><p>${esc(a.service)} · ${rub(a.price)}</p><small>${esc(a.phone)} ${esc(a.note)}</small><p>${a.status==='done'?'Выполнено':a.status==='cancel'?'Отменено':'Запланировано'}</p><button onclick="form('${a.id}')">Изменить</button> <button onclick="status('${a.id}','done')">Готово ✓</button> <button onclick="status('${a.id}','cancel')">Отмена</button> <button onclick="remove('${a.id}')">Удалить</button></div>`).join('')+(rows.length?'':'<div class="card">На этот день записей нет.</div>');
+}
+if(tab==='finance'){
+let month=day.slice(0,7);
+let r=db.records.filter(a=>a.day.startsWith(month)&&a.status==='done');
+let sum=p=>r.filter(a=>!p||a.place===p).reduce((s,a)=>s+a.price,0);
+let expenses=db.expenses.filter(a=>a.day.startsWith(month));
+let cost=expenses.reduce((s,a)=>s+a.amount,0);
+$('screen').innerHTML=`<div class="card"><input type="month" value="${month}" onchange="day=this.value+'-01';render()"><small>Выручка за месяц</small><p class="amount">${rub(sum())}</p><div class="grid"><div>Салон<p>${rub(sum('salon'))}</p></div><div>Дом<p>${rub(sum('home'))}</p></div></div><p>Расходы: ${rub(cost)}</p><b>Чистая прибыль: ${rub(sum()-cost)}</b></div><div class="card"><h2>Добавить расход</h2><input id="ed" type="date" value="${today}"><input id="en" placeholder="Аренда, материалы"><input id="ea" type="number" min="1" placeholder="Сумма"><button class="primary" onclick="expense()">Сохранить расход</button></div>`+expenses.map(a=>`<div class="card">${esc(a.name)} — ${rub(a.amount)}<p><button onclick="deleteExpense('${a.id}')">Удалить</button></p></div>`).join('');
+}
+if(tab==='slots'){
+$('screen').innerHTML=`<div class="card"><h2>Свободные окошки</h2><label>Начало недели</label><input id="sd" type="date" value="${today}"><select id="sp"><option value="all">Все места</option><option value="salon">Салон</option><option value="home">Дом</option></select><label>Длительность процедуры</label><select id="sl"><option value="120">2 часа</option><option value="150" selected>2,5 часа</option><option value="180">3 часа</option></select><button class="primary" onclick="slots()">Сформировать график</button><textarea id="result" rows="12"></textarea><button onclick="copySlots()">Копировать для ВК</button></div>`;
+slots()
+}
+if(tab==='alerts'){
+let r=db.records.filter(a=>a.status==='planned'&&a.day>=today).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time));
+$('screen').innerHTML='<h2>Предстоящие записи</h2>'+r.map(a=>`<div class="card"><b>${esc(a.name)}</b><p>${a.day} · ${a.time} · ${place(a.place)}</p><button onclick="calendar('${a.id}')">В календарь iPhone</button></div>`).join('')+(r.length?'':'<div class="card">Предстоящих записей нет</div>');
+}
+$('screen').innerHTML+=`<div class="card"><small>Данные хранятся на этом устройстве.</small><p><button onclick="backup()">Резервная копия</button></p><label>Восстановить копию</label><input type="file" accept=".json" onchange="restore(this)"></div>`;
+}
+function form(id){
+edit=id||null;
+let a=db.records.find(x=>x.id===id)||{name:'',phone:'',day,time:salonDay(day)?'09:00':'10:00',place:salonDay(day)?'salon':'home',service:'Укрепление гелем',price:1500,duration:150,note:''};
+$('form').innerHTML=`<form class="card" onsubmit="booking(event)"><h2>Запись клиентки</h2><label>Имя</label><input name="name" required value="${esc(a.name)}"><label>Телефон</label><input name="phone" type="tel" value="${esc(a.phone)}"><label>Место</label><select name="place"><option value="salon" ${a.place==='salon'?'selected':''}>Салон</option><option value="home" ${a.place==='home'?'selected':''}>Дом</option></select><label>Дата</label><input name="day" type="date" required value="${a.day}"><label>Время</label><input name="time" type="time" required value="${a.time}"><label>Услуга</label><input name="service" required value="${esc(a.service)}"><label>Цена, ₽</label><input name="price" type="number" min="0" required value="${a.price}"><label>Длительность, минут</label><input name="duration" type="number" min="15" max="360" required value="${a.duration}"><label>Заметки</label><textarea name="note">${esc(a.note)}</textarea><button class="primary">Сохранить запись</button></form>`;
+}
+function booking(e){
+e.preventDefault();
+let a=Object.fromEntries(new FormData(e.target));
+a.price=Number(a.price);a.duration=Number(a.duration);
+if(!free(a.day,a.place,min(a.time),a.duration,edit)){alert('Время занято или не входит в рабочий график');return}
+a.id=edit||crypto.randomUUID();
+a.status=db.records.find(x=>x.id===edit)?.status||'planned';
+db.records=db.records.filter(x=>x.id!==a.id);
+db.records.push(a);day=a.day;filter='all';save();render()
+}
+function status(id,s){db.records.find(a=>a.id===id).status=s;save();render()}
+function remove(id){if(confirm('Удалить запись?')){db.records=db.records.filter(a=>a.id!==id);save();render()}}
+function expense(){
+let n=Number($('ea').value);
+if(!n||n<0||!$('en').value||!$('ed').value)return;
+db.expenses.push({id:crypto.randomUUID(),day:$('ed').value,name:$('en').value,amount:n});save();render()
+}
+function deleteExpense(id){if(confirm('Удалить расход?')){db.expenses=db.expenses.filter(a=>a.id!==id);save();render()}}
+function slots(){
+let text='Свободные окошки на маникюр 🌸\n';
+if(!$('sd').value)return;
+for(let i=0;i<7;i++){
+let d=new Date($('sd').value+'T12:00:00');d.setDate(d.getDate()+i);
+let ds=date(d),len=Number($('sl').value);
+for(let p of ['salon','home']){
+if($('sp').value!=='all'&&$('sp').value!==p)continue;
+let h=hours(ds,p);if(!h)continue;
+let times=[];
+for(let t=h[0];t+len<=h[1];t+=30){if(free(ds,p,t,len,null))times.push(clock(t))}
+if(times.length)text+='\n'+d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})+' · '+place(p)+'\n'+times.join(', ')+'\n';
+}}
+$('result').value=text+'\nВремя на выбор. Запись в личные сообщения 💌';
+}
+async function copySlots(){try{await navigator.clipboard.writeText($('result').value);alert('Скопировано')}catch(e){$('result').select()}}
+function download(name,text,type){
+let url=URL.createObjectURL(new Blob([text],{type}));let a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+function calendar(id){
+let a=db.records.find(x=>x.id===id),d=a.day.replaceAll('-','')+'T';
+download('manicure.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Manicure//RU','BEGIN:VEVENT','UID:'+a.id+'@manicure','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').split('.')[0]+'Z','DTSTART:'+d+a.time.replace(':','')+'00','DTEND:'+d+clock(min(a.time)+a.duration).replace(':','')+'00','SUMMARY:Маникюр - '+a.name.replace(/[\r\n,;]/g,' '),'LOCATION:'+place(a.place),'BEGIN:VALARM','TRIGGER:-PT24H','ACTION:DISPLAY','DESCRIPTION:Запись завтра','END:VALARM','BEGIN:VALARM','TRIGGER:-PT1H','ACTION:DISPLAY','DESCRIPTION:Запись через час','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n'),'text/calendar')
+}
+function backup(){download('manicure-backup.json',JSON.stringify(db),'application/json')}
+async function restore(input){try{let x=JSON.parse(await input.files[0].text());if(!Array.isArray(x.records)||!Array.isArray(x.expenses))throw Error();if(confirm('Заменить текущие записи?')){db=x;save();render()}}catch(e){alert('Неверный файл резервной копии')}}
+render();
+</script>
+</body>
+</html>
