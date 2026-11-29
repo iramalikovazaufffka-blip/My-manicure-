@@ -147,3 +147,55 @@ render();
 </script>
 </body>
 </html>
+
+<script>
+const originalRender = render;
+
+function fixButtons() {
+  document.querySelectorAll('button').forEach(b => {
+    const action = b.getAttribute('onclick') || '';
+    if (action.startsWith('form(')) {
+      const id = action.slice(5, -1).replace(/['"]/g, '');
+      b.removeAttribute('onclick');
+      b.onclick = () => window.form(id || undefined);
+    }
+    if (action.startsWith('status(') || action.startsWith('remove(')) {
+      b.removeAttribute('onclick');
+      b.onclick = () => Function(action.replace(/^(status|remove)\(/, 'window.$1('))();
+    }
+  });
+}
+
+render = function() {
+  originalRender();
+  fixButtons();
+};
+
+const originalForm = window.form;
+window.form = function(id) {
+  originalForm(id);
+  document.getElementById('form').scrollIntoView({
+    behavior: 'smooth',
+    block: 'start'
+  });
+};
+
+const mobileStyle = document.createElement('style');
+mobileStyle.textContent = `
+input, select, textarea {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+}
+button {
+  touch-action: manipulation;
+}
+input[type="date"],
+input[type="time"] {
+  display: block;
+  width: 100%;
+}
+`;
+document.head.appendChild(mobileStyle);
+render();
+</script>
