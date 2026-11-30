@@ -470,3 +470,62 @@ for (const btn of [loginButton, cloudSaveButton, cloudLoadButton]) {
   };
 }
 </script>
+
+<script>
+async function startAutoSync() {
+  if (autoBusy || autoPending || autoReady) return;
+
+  try {
+    const { data: { user }, error } =
+      await cloud.auth.getUser();
+
+    if (error || !user) {
+      autoInfo.textContent = 'Войдите в облако';
+      return;
+    }
+
+    const { data: row, error: err } =
+      await cloud.from('manicure_data')
+        .select('data,updated_at')
+        .eq('user_id', user.id)
+        .single();
+
+    if (err || !row)
+      throw Error('Облако недоступно');
+
+    if (canonical(row.data) !== canonical(db)) {
+      autoInfo.textContent =
+        '⚠ Данные отличаются. Проверьте резервную копию';
+      return;
+    }
+
+    autoVersion = row.updated_at;
+    autoUser = user.id;
+    autoReady = true;
+
+    autoInfo.style.color = '#27834c';
+    autoInfo.textContent =
+      '✓ Облако подключено. Автосохранение включено';
+
+  } catch (e) {
+    autoInfo.textContent = '⚠ ' + e.message;
+  }
+}
+
+for (const btn of [
+  loginButton,
+  cloudSaveButton,
+  cloudLoadButton
+]) {
+  const previousAction = btn.onclick;
+
+  btn.onclick = async function() {
+    await previousAction();
+    await startAutoSync();
+  };
+}
+
+window.addEventListener('online', startAutoSync);
+
+startAutoSync();
+</script>
